@@ -73,11 +73,27 @@ class OutlookReader:
                 except Exception:
                     body = ""
 
+                attachments = page.locator(
+                    '[role="listbox"][aria-label="file attachments"] '
+                    '[role="option"]'
+                )
+
+                attachment_list = []
+
+                for j in range(attachments.count()):
+                    attachment = attachments.nth(j)
+                    filename_element = attachment.locator("[title]").first
+                    filename = filename_element.get_attribute("title")
+
+                    if filename:
+                        attachment_list.append(filename)
+
                 emails.append({
                     "sender": sender,
                     "subject": subject,
                     "date": date,
-                    "body": body
+                    "body": body,
+                    "attachments": attachment_list
                 })
 
                 page.goto("https://outlook.office.com/mail/")

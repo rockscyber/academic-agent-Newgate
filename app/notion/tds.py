@@ -14,6 +14,11 @@ def create_td(name, received=None, seen=False, deadline=None):
         },
         "Seen": {
             "checkbox": seen
+        },
+        "Status": {
+            "status": {
+                "name": "Not started"
+            }
         }
     }
 

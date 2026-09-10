@@ -5,6 +5,7 @@ from pathlib import Path
 from app.outlook.reader import OutlookReader
 from app.notion.emails import create_email, mark_processed
 from app.ai.classifier import classify_email
+from app.processors.router import route_email
 
 
 PROCESSED_FILE = Path("data/processed_emails.json")
@@ -66,9 +67,7 @@ def process_emails():
             email["body"]
         )
 
-        print(
-            f"Classified: {email['subject']} -> {category}"
-        )
+        print(f"Classified: {email['subject']} -> {category}")
 
         notion_page = create_email(
             name=email["subject"],
@@ -78,6 +77,14 @@ def process_emails():
             processed=False,
             attachments=email.get("attachments", [])
         )
+
+        routed_email = email.copy()
+        routed_email["date"] = clean_date(email["date"])
+
+        routed_page = route_email(routed_email, category)
+
+        if routed_page:
+            print(f"Routed to: {category}")
 
         mark_processed(notion_page["id"])
 

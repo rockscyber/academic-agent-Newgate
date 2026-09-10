@@ -18,48 +18,47 @@ class OutlookReader:
             page.goto("https://outlook.office.com/mail/")
             page.wait_for_timeout(5000)
 
-            previous_count = 0
-            stable_count = 0
-
-            for _ in range(30):
-                email_elements = page.locator('[role="option"][aria-label]')
-                current_count = email_elements.count()
-
-                if current_count == previous_count:
-                    stable_count += 1
-                else:
-                    stable_count = 0
-
-                if stable_count >= 3:
-                    break
-
-                previous_count = current_count
-
-                email_elements.last.scroll_into_view_if_needed()
-                page.wait_for_timeout(1000)
-
-            email_elements = page.locator('[role="option"][aria-label]')
-            count = email_elements.count()
-
-            print(f"Loaded {count} emails.")
+            email_elements = page.locator(
+                '[role="option"][aria-label]'
+            )
 
             emails = []
 
+            count = email_elements.count()
+            print(f"Loaded {count} emails.")
+
             for i in range(count):
-                email_elements = page.locator('[role="option"][aria-label]')
+                email_elements = page.locator(
+                    '[role="option"][aria-label]'
+                )
+
                 email = email_elements.nth(i)
 
                 sender_element = email.locator('span[title*="@"]')
                 subject_element = email.locator('span.TtcXM')
                 date_element = email.locator('span[title*="/2026"]')
 
-                sender = sender_element.inner_text() if sender_element.count() else ""
-                subject = subject_element.inner_text() if subject_element.count() else ""
-                date = date_element.get_attribute("title") if date_element.count() else ""
+                sender = (
+                    sender_element.inner_text()
+                    if sender_element.count() > 0
+                    else ""
+                )
+
+                subject = (
+                    subject_element.inner_text()
+                    if subject_element.count() > 0
+                    else ""
+                )
+
+                date = (
+                    date_element.get_attribute("title")
+                    if date_element.count() > 0
+                    else ""
+                )
 
                 try:
                     email.click()
-                    page.wait_for_timeout(800)
+                    page.wait_for_timeout(1000)
 
                     body_element = page.locator(
                         '[role="document"][aria-label="Message body"]'
@@ -67,7 +66,7 @@ class OutlookReader:
 
                     body = (
                         body_element.inner_text()
-                        if body_element.count()
+                        if body_element.count() > 0
                         else ""
                     )
 

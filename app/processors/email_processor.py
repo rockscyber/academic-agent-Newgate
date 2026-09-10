@@ -62,34 +62,38 @@ def process_emails():
             print(f"Skipped duplicate: {email['subject']}")
             continue
 
-        category = classify_email(
-            email["subject"],
-            email["body"]
-        )
+        try:
+            category = classify_email(
+                email["subject"],
+                email["body"]
+            )
 
-        print(f"Classified: {email['subject']} -> {category}")
+            print(f"Classified: {email['subject']} -> {category}")
 
-        notion_page = create_email(
-            name=email["subject"],
-            sender=email["sender"],
-            date=clean_date(email["date"]),
-            category=category,
-            processed=False,
-            attachments=email.get("attachments", [])
-        )
+            notion_page = create_email(
+                name=email["subject"],
+                sender=email["sender"],
+                date=clean_date(email["date"]),
+                category=category,
+                processed=False,
+                attachments=email.get("attachments", [])
+            )
 
-        routed_email = email.copy()
-        routed_email["date"] = clean_date(email["date"])
+            routed_email = email.copy()
+            routed_email["date"] = clean_date(email["date"])
 
-        routed_page = route_email(routed_email, category)
+            routed_page = route_email(routed_email, category)
 
-        if routed_page:
-            print(f"Routed to: {category}")
+            if routed_page:
+                print(f"Routed to: {category}")
 
-        mark_processed(notion_page["id"])
+            mark_processed(notion_page["id"])
 
-        processed.add(fingerprint)
-        new_count += 1
+            processed.add(fingerprint)
+            new_count += 1
+
+        except Exception as error:
+            print(f"ERROR processing '{email['subject']}': {error}")
 
     save_processed(processed)
 

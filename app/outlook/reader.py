@@ -1,7 +1,10 @@
 from playwright.sync_api import sync_playwright
+from app.outlook.attachment_reader import AttachmentReader
 
 
 class OutlookReader:
+
+    attachment_reader = AttachmentReader()
 
     def __init__(self, profile_path="data/browser_profile"):
         self.profile_path = profile_path
@@ -88,12 +91,21 @@ class OutlookReader:
                     if filename:
                         attachment_list.append(filename)
 
+                downloaded_attachments = []
+
+                if attachment_list:
+                    downloaded_attachments = (
+                        self.attachment_reader
+                        .download_current_email_attachments(page)
+                    )
+
                 emails.append({
                     "sender": sender,
                     "subject": subject,
                     "date": date,
                     "body": body,
-                    "attachments": attachment_list
+                    "attachments": attachment_list,
+                    "downloaded_attachments": downloaded_attachments
                 })
 
                 page.goto("https://outlook.office.com/mail/")

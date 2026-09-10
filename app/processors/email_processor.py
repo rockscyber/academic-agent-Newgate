@@ -75,8 +75,7 @@ def process_emails():
                 sender=email["sender"],
                 date=clean_date(email["date"]),
                 category=category,
-                processed=False,
-                attachments=email.get("attachments", [])
+                processed=False
             )
 
             routed_email = email.copy()

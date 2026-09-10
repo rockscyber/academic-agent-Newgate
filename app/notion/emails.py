@@ -6,8 +6,7 @@ def create_email(
     sender=None,
     date=None,
     category=None,
-    processed=False,
-    attachments=None
+    processed=False
 ):
     properties = {
         "Name": {
@@ -47,17 +46,6 @@ def create_email(
             "select": {
                 "name": category
             }
-        }
-
-    if attachments:
-        properties["Attachements"] = {
-            "rich_text": [
-                {
-                    "text": {
-                        "content": ", ".join(attachments)
-                    }
-                }
-            ]
         }
 
     return create_page("emails", properties)

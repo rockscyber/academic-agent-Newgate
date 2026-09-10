@@ -10,12 +10,27 @@ def main():
 
         page = context.pages[0] if context.pages else context.new_page()
 
-        page.goto("https://outlook.office.com")
+        page.goto("https://outlook.office.com/mail/")
+        page.wait_for_timeout(5000)
 
-        print("Outlook opened.")
-        print("Log in if Microsoft asks you to.")
+        emails = page.locator('[role="option"][aria-label]')
 
-        page.wait_for_timeout(60000)
+        print("Email elements found:", emails.count())
+
+        # Open the first email
+        first_email = emails.nth(0)
+        print("\nOpening first email...")
+        first_email.click()
+
+        page.wait_for_timeout(3000)
+
+        print("\nURL:", page.url)
+        print("TITLE:", page.title())
+
+        print("\nPAGE TEXT:")
+        print(page.locator("body").inner_text()[:5000])
+
+        input("Press Enter to close...")
 
         context.close()
 

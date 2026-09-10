@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 data/browser_profile/
 data/outlook_page.html
+data/attachments/

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from app.outlook.reader import OutlookReader
 from app.notion.emails import create_email, mark_processed
+from app.notion.files import upload_file
 from app.ai.classifier import classify_email
 from app.processors.router import route_email
 
@@ -48,6 +49,26 @@ def save_processed(processed):
         json.dump(list(processed), f, indent=2)
 
 
+def attach_file_to_page(page_id, upload_id, property_name="File"):
+    from app.notion.client import notion
+
+    return notion.pages.update(
+        page_id=page_id,
+        properties={
+            property_name: {
+                "files": [
+                    {
+                        "type": "file_upload",
+                        "file_upload": {
+                            "id": upload_id
+                        }
+                    }
+                ]
+            }
+        }
+    )
+
+
 def process_emails():
     reader = OutlookReader()
     emails = reader.get_emails()
@@ -85,6 +106,22 @@ def process_emails():
 
             if routed_page:
                 print(f"Routed to: {category}")
+
+                downloaded = email.get("downloaded_attachments", [])
+
+                for file_path in downloaded:
+                    print(f"Uploading to Notion: {file_path}")
+
+                    upload_result = upload_file(file_path)
+
+                    upload_id = upload_result["id"]
+
+                    attach_file_to_page(
+                        routed_page["id"],
+                        upload_id
+                    )
+
+                    print(f"Attached: {Path(file_path).name}")
 
             mark_processed(notion_page["id"])
 

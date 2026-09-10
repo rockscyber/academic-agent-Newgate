@@ -1,7 +1,14 @@
-from app.notion.database import create_page
+from app.notion.database import create_page, update_page
 
 
-def create_email(name, sender=None, date=None, category=None, processed=False):
+def create_email(
+    name,
+    sender=None,
+    date=None,
+    category=None,
+    processed=False,
+    attachments=None
+):
     properties = {
         "Name": {
             "title": [
@@ -42,4 +49,26 @@ def create_email(name, sender=None, date=None, category=None, processed=False):
             }
         }
 
+    if attachments:
+        properties["Attachements"] = {
+            "rich_text": [
+                {
+                    "text": {
+                        "content": ", ".join(attachments)
+                    }
+                }
+            ]
+        }
+
     return create_page("emails", properties)
+
+
+def mark_processed(page_id):
+    return update_page(
+        page_id,
+        {
+            "Processed": {
+                "checkbox": True
+            }
+        }
+    )

@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from app.outlook.reader import OutlookReader
-from app.notion.emails import create_email
+from app.notion.emails import create_email, mark_processed
 from app.ai.classifier import classify_email
 
 
@@ -70,12 +70,16 @@ def process_emails():
             f"Classified: {email['subject']} -> {category}"
         )
 
-        create_email(
+        notion_page = create_email(
             name=email["subject"],
             sender=email["sender"],
             date=clean_date(email["date"]),
-            category=category
+            category=category,
+            processed=False,
+            attachments=email.get("attachments", [])
         )
+
+        mark_processed(notion_page["id"])
 
         processed.add(fingerprint)
         new_count += 1

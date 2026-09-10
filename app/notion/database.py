@@ -10,3 +10,10 @@ def create_page(database, properties):
         },
         properties=properties
     )
+
+
+def update_page(page_id, properties):
+    return notion.pages.update(
+        page_id=page_id,
+        properties=properties
+    )

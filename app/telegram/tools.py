@@ -77,3 +77,92 @@ def update_support_seen(page_id, seen):
             }
         }
     )
+
+
+def update_td(page_id, properties):
+    return notion.pages.update(
+        page_id=page_id,
+        properties=properties
+    )
+
+
+def update_td_status(page_id, status):
+    return update_td(
+        page_id,
+        {
+            "Status": {
+                "status": {
+                    "name": status
+                }
+            }
+        }
+    )
+
+
+def update_td_deadline(page_id, deadline):
+    return update_td(
+        page_id,
+        {
+            "Deadline": {
+                "date": {
+                    "start": deadline
+                }
+            }
+        }
+    )
+
+
+def update_td_seen(page_id, seen):
+    return update_td(
+        page_id,
+        {
+            "Seen": {
+                "checkbox": seen
+            }
+        }
+    )
+
+
+def create_task_tool(name, task_type=None, status=None, priority=None, deadline=None, duration=None):
+    from app.notion.tasks import create_task
+
+    return create_task(
+        name=name,
+        task_type=task_type,
+        status=status,
+        priority=priority,
+        deadline=deadline,
+        duration=duration
+    )
+
+
+def update_task(page_id, properties):
+    return notion.pages.update(
+        page_id=page_id,
+        properties=properties
+    )
+
+
+def delete_task(page_id):
+    return notion.pages.update(
+        page_id=page_id,
+        archived=True
+    )
+
+
+def create_exam_tool(name, date=None, exam_type=None, notes=None):
+    from app.notion.exams import create_exam
+
+    return create_exam(
+        name=name,
+        date=date,
+        exam_type=exam_type,
+        notes=notes
+    )
+
+
+def update_exam(page_id, properties):
+    return notion.pages.update(
+        page_id=page_id,
+        properties=properties
+    )

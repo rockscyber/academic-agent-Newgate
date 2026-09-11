@@ -5,3 +5,6 @@ __pycache__/
 data/browser_profile/
 data/outlook_page.html
 data/attachments/
+
+data/emails.json
+data/processed_emails.json

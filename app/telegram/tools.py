@@ -1,0 +1,15 @@
+TOOLS = [
+    "list_supports",
+    "update_support",
+    "list_tds",
+    "create_td",
+    "update_td",
+    "list_tasks",
+    "create_task",
+    "update_task",
+    "delete_task",
+    "list_exams",
+    "create_exam",
+    "update_exam",
+    "list_emails",
+]

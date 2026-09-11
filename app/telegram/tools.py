@@ -87,12 +87,23 @@ def update_td(page_id, properties):
 
 
 def update_td_status(page_id, status):
+    valid_statuses = {
+        "not started": "Not started",
+        "in progress": "In progress",
+        "completed": "Done",
+    }
+
+    normalized = valid_statuses.get(status.strip().lower())
+
+    if not normalized:
+        raise ValueError(f"Invalid TD status: {status}")
+
     return update_td(
         page_id,
         {
             "Status": {
                 "status": {
-                    "name": status
+                    "name": normalized
                 }
             }
         }
@@ -120,6 +131,16 @@ def update_td_seen(page_id, seen):
                 "checkbox": seen
             }
         }
+    )
+
+
+def create_td_tool(name, subject_id=None, deadline=None):
+    from app.notion.tds import create_td
+
+    return create_td(
+        name=name,
+        subject_id=subject_id,
+        deadline=deadline
     )
 
 

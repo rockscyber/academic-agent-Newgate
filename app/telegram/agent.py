@@ -148,6 +148,14 @@ def handle_message(message, user_id="default"):
             for support in result:
                 lines.append(f"• {support['name']}")
             response = "\n".join(lines)
+    elif decision["action"] == "list_tds":
+        if not result:
+            response = "You have no TDs."
+        else:
+            lines = ["📝 Your TDs:"]
+            for td in result:
+                lines.append(f"• {td['name']}")
+            response = "\n".join(lines)
     else:
         response = decision["response"]
 

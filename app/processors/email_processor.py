@@ -56,21 +56,24 @@ def save_processed(processed):
         json.dump(list(processed), f, indent=2)
 
 
-def attach_file_to_page(page_id, upload_id, property_name="File"):
+def attach_files_to_page(page_id, upload_ids, property_name="File"):
     from app.notion.client import notion
+
+    files = [
+        {
+            "type": "file_upload",
+            "file_upload": {
+                "id": upload_id
+            }
+        }
+        for upload_id in upload_ids
+    ]
 
     return notion.pages.update(
         page_id=page_id,
         properties={
             property_name: {
-                "files": [
-                    {
-                        "type": "file_upload",
-                        "file_upload": {
-                            "id": upload_id
-                        }
-                    }
-                ]
+                "files": files
             }
         }
     )
@@ -121,19 +124,22 @@ def process_emails():
                         email["conversation_id"]
                     )
 
+                upload_ids = []
+
                 for file_path in downloaded:
                     print(f"Uploading to Notion: {file_path}")
 
                     upload_result = upload_file(file_path)
+                    upload_ids.append(upload_result["id"])
 
-                    upload_id = upload_result["id"]
+                    print(f"Uploaded: {Path(file_path).name}")
 
-                    attach_file_to_page(
+                if upload_ids:
+                    attach_files_to_page(
                         routed_page["id"],
-                        upload_id
+                        upload_ids
                     )
-
-                    print(f"Attached: {Path(file_path).name}")
+                    print(f"Attached {len(upload_ids)} file(s) to Notion")
 
             mark_processed(notion_page["id"])
 

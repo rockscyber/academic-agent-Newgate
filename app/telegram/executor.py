@@ -103,7 +103,7 @@ def execute(action, parameters):
         return delete_task(parameters["page_id"])
 
     if action == "update_task":
-        status_map = {"not started": "Not started", "in progress": "In progress", "done": "Done"}
+        status_map = {"not started": "Not started", "in progress": "In progress", "done": "Done", "completed": "Done"}
         status = status_map.get(parameters.get("status", "").strip().lower())
         if not status:
             raise ValueError("Invalid task status")

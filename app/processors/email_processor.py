@@ -23,6 +23,13 @@ def clean_date(date):
 
 
 def email_fingerprint(email):
+    conversation_id = email.get("conversation_id")
+
+    if conversation_id:
+        return hashlib.sha256(
+            conversation_id.encode("utf-8")
+        ).hexdigest()
+
     raw = (
         email["sender"]
         + "|"

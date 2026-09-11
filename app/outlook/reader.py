@@ -41,6 +41,8 @@ class OutlookReader:
                 subject_element = email.locator('span.TtcXM')
                 date_element = email.locator('span[title*="/2026"]')
 
+                conversation_id = email.get_attribute("data-convid") or email.get_attribute("id") or ""
+
                 sender = (
                     sender_element.inner_text()
                     if sender_element.count() > 0
@@ -100,6 +102,7 @@ class OutlookReader:
                     )
 
                 emails.append({
+                    "conversation_id": conversation_id,
                     "sender": sender,
                     "subject": subject,
                     "date": date,

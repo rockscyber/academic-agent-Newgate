@@ -156,6 +156,14 @@ def handle_message(message, user_id="default"):
             for td in result:
                 lines.append(f"• {td['name']}")
             response = "\n".join(lines)
+    elif decision["action"] == "list_tasks":
+        if not result:
+            response = "You have no tasks."
+        else:
+            lines = ["📋 Your tasks:"]
+            for task in result:
+                lines.append(f"• {task['name']}")
+            response = "\n".join(lines)
     else:
         response = decision["response"]
 

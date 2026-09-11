@@ -1,6 +1,7 @@
 from app.telegram.tools import (
     get_supports,
     get_tds,
+    get_tasks,
     update_support_seen,
     create_td_tool,
     create_task_tool,
@@ -12,6 +13,8 @@ from app.telegram.tools import (
 
 ALLOWED_ACTIONS = {
     "list_supports",
+    "list_tds",
+    "list_tasks",
     "update_support",
     "create_td",
     "update_td",
@@ -27,6 +30,12 @@ def execute(action, parameters):
 
     if action == "list_supports":
         return get_supports()
+
+    if action == "list_tds":
+        return get_tds()
+
+    if action == "list_tasks":
+        return get_tasks()
 
     if action == "update_support":
         return update_support_seen(

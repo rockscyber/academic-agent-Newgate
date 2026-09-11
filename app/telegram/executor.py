@@ -5,6 +5,7 @@ from app.telegram.tools import (
     create_td_tool,
     create_task_tool,
     update_task,
+    create_exam_tool,
     update_td_status,
 )
 
@@ -16,6 +17,7 @@ ALLOWED_ACTIONS = {
     "update_td",
     "create_task",
     "update_task",
+    "create_exam",
 }
 
 
@@ -53,6 +55,14 @@ def execute(action, parameters):
             priority=parameters.get("priority"),
             deadline=parameters.get("deadline"),
             duration=parameters.get("duration"),
+        )
+
+    if action == "create_exam":
+        return create_exam_tool(
+            name=parameters["name"],
+            date=parameters.get("date"),
+            exam_type=parameters.get("exam_type", parameters.get("type")),
+            notes=parameters.get("notes"),
         )
 
     if action == "update_task":

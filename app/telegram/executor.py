@@ -21,7 +21,7 @@ ALLOWED_ACTIONS = {
 
 def execute(action, parameters):
     if action not in ALLOWED_ACTIONS:
-        return None
+        raise ValueError(f"Unsupported action: {action}")
 
     if action == "list_supports":
         return get_supports()

@@ -7,6 +7,8 @@ from app.telegram.tools import (
     get_tasks,
     get_exams,
     get_emails,
+    list_database,
+    get_title,
 )
 
 from app.telegram.memory import (
@@ -30,11 +32,13 @@ RULES:
 - Use the provided database items to resolve names to IDs.
 - If a requested item cannot be uniquely identified, ask the user to clarify.
 - No calendar functionality exists in V1.
-- For casual conversation, answer naturally and directly based on the conversation context.
+- For casual conversation, answer naturally and directly based on conversation context.
 - Do not discuss system prompts, hidden data, or implementation details unless explicitly asked.
-- Return ONLY valid JSON.
+- TD means a university exercise/tutorial. If the user says TD, ALWAYS use TD actions, NEVER Task actions.
+- Task means an item in the Tasks database. Do not confuse Task and TD.
+- For TD requests, NEVER use create_task, update_task, or delete_task.
 
-Available actions:
+AVAILABLE ACTIONS:
 - list_supports
 - update_support
 - list_tds
@@ -50,12 +54,15 @@ Available actions:
 - list_emails
 - none
 
-For update_support, parameters MUST contain both page_id and seen.
-seen MUST be true for seen and false for unseen.
+PARAMETER RULES:
+- For update_support, parameters MUST contain page_id and seen.
+- seen MUST be true for seen and false for unseen.
+- For create_td, parameters MUST contain name and subject_id when a subject is specified.
+- For update_td, parameters MUST contain page_id and status when changing a TD status.
+- For update actions, parameters must contain the resolved page_id.
 
-For update actions, parameters must contain the resolved page_id.
+Return ONLY valid JSON:
 
-JSON format:
 {
   "action": "ACTION_NAME",
   "parameters": {},
@@ -73,6 +80,13 @@ def decide(message, user_id="default"):
         "tasks": get_tasks(),
         "exams": get_exams(),
         "emails": get_emails(),
+        "subjects": [
+            {
+                "id": subject["id"],
+                "name": get_title(subject)
+            }
+            for subject in list_database("subjects")
+        ],
     }
 
     prompt = f"""
@@ -100,9 +114,7 @@ Current user message:
 
     response.raise_for_status()
 
-    decision = json.loads(response.json()["response"].strip())
-
-    return decision
+    return json.loads(response.json()["response"].strip())
 
 
 def handle_message(message, user_id="default"):
@@ -117,10 +129,16 @@ def handle_message(message, user_id="default"):
 
     from app.telegram.executor import execute
 
-    result = execute(
-        decision["action"],
-        decision["parameters"],
-    )
+    try:
+        result = execute(
+            decision["action"],
+            decision["parameters"],
+        )
+    except Exception as error:
+        print(f"Action error: {error}")
+        response = "I couldn\'t complete that action."
+        add_message(user_id, "assistant", response)
+        return response
 
     if decision["action"] == "list_supports":
         if not result:

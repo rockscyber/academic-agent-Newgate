@@ -1,7 +1,13 @@
 from app.notion.database import create_page
 
 
-def create_td(name, received=None, seen=False, deadline=None):
+def create_td(
+    name,
+    subject_id=None,
+    received=None,
+    seen=False,
+    deadline=None,
+):
     properties = {
         "Name": {
             "title": [
@@ -21,6 +27,15 @@ def create_td(name, received=None, seen=False, deadline=None):
             }
         }
     }
+
+    if subject_id:
+        properties["Subject"] = {
+            "relation": [
+                {
+                    "id": subject_id
+                }
+            ]
+        }
 
     if received:
         properties["Received"] = {

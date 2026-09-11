@@ -164,6 +164,22 @@ def handle_message(message, user_id="default"):
             for task in result:
                 lines.append(f"• {task['name']}")
             response = "\n".join(lines)
+    elif decision["action"] == "list_emails":
+        if not result:
+            response = "You have no emails."
+        else:
+            lines = ["📧 Your emails:"]
+            for email in result:
+                lines.append(f"• {email['name']}")
+            response = "\n".join(lines)
+    elif decision["action"] == "list_exams":
+        if not result:
+            response = "You have no exams."
+        else:
+            lines = ["📅 Your exams:"]
+            for exam in result:
+                lines.append(f"• {exam['name']}")
+            response = "\n".join(lines)
     else:
         response = decision["response"]
 

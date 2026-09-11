@@ -114,7 +114,12 @@ def process_emails():
             if routed_page:
                 print(f"Routed to: {category}")
 
-                downloaded = email.get("downloaded_attachments", [])
+                downloaded = []
+
+                if email.get("conversation_id") and email.get("attachments"):
+                    downloaded = reader.download_email_attachments(
+                        email["conversation_id"]
+                    )
 
                 for file_path in downloaded:
                     print(f"Uploading to Notion: {file_path}")

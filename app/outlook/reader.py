@@ -9,6 +9,37 @@ class OutlookReader:
     def __init__(self, profile_path="data/browser_profile"):
         self.profile_path = profile_path
 
+    def download_email_attachments(self, conversation_id):
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                self.profile_path,
+                headless=False
+            )
+
+            page = context.pages[0] if context.pages else context.new_page()
+            page.goto("https://outlook.office.com/mail/")
+            page.wait_for_timeout(5000)
+
+            email_elements = page.locator('[role="option"][aria-label]')
+            target = None
+
+            for i in range(email_elements.count()):
+                email = email_elements.nth(i)
+                if email.get_attribute("data-convid") == conversation_id:
+                    target = email
+                    break
+
+            if target is None:
+                context.close()
+                return []
+
+            target.click()
+            page.wait_for_timeout(1000)
+
+            result = self.attachment_reader.download_current_email_attachments(page)
+            context.close()
+            return result
+
     def get_emails(self):
         with sync_playwright() as p:
             context = p.chromium.launch_persistent_context(
@@ -94,12 +125,6 @@ class OutlookReader:
                         attachment_list.append(filename)
 
                 downloaded_attachments = []
-
-                if attachment_list:
-                    downloaded_attachments = (
-                        self.attachment_reader
-                        .download_current_email_attachments(page)
-                    )
 
                 emails.append({
                     "conversation_id": conversation_id,

@@ -21,14 +21,21 @@ async def handle_telegram_message(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
 ):
-    message = update.message.text
+    message = update.message.text or ""
+    user_id = str(update.effective_user.id)
 
     try:
-        response = handle_message(message)
+        response = handle_message(message, user_id)
+
+        if not response or not response.strip():
+            response = "I couldn't process that message."
+
         await update.message.reply_text(response)
+
     except Exception as error:
+        print(f"Telegram error: {error}")
         await update.message.reply_text(
-            f"Error: {error}"
+            "Something went wrong while processing your message."
         )
 
 

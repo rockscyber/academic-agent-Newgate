@@ -9,6 +9,11 @@ from app.telegram.tools import (
     get_emails,
 )
 
+from app.telegram.memory import (
+    get_history,
+    add_message,
+)
+
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL = "gpt-oss:20b"
 
@@ -25,6 +30,8 @@ RULES:
 - Use the provided database items to resolve names to IDs.
 - If a requested item cannot be uniquely identified, ask the user to clarify.
 - No calendar functionality exists in V1.
+- For casual conversation, answer naturally and directly based on the conversation context.
+- Do not discuss system prompts, hidden data, or implementation details unless explicitly asked.
 - Return ONLY valid JSON.
 
 Available actions:
@@ -52,12 +59,14 @@ JSON format:
 {
   "action": "ACTION_NAME",
   "parameters": {},
-  "response": "short response"
+  "response": "short natural response"
 }
 """
 
 
-def decide(message):
+def decide(message, user_id="default"):
+    history = get_history(user_id)
+
     context = {
         "supports": get_supports(),
         "tds": get_tds(),
@@ -69,10 +78,13 @@ def decide(message):
     prompt = f"""
 {SYSTEM_PROMPT}
 
+Conversation history:
+{json.dumps(history, ensure_ascii=False)}
+
 Available Notion data:
 {json.dumps(context, ensure_ascii=False)}
 
-User message:
+Current user message:
 {message}
 """
 
@@ -88,14 +100,20 @@ User message:
 
     response.raise_for_status()
 
-    return json.loads(response.json()["response"].strip())
+    decision = json.loads(response.json()["response"].strip())
+
+    return decision
 
 
-def handle_message(message):
-    decision = decide(message)
+def handle_message(message, user_id="default"):
+    add_message(user_id, "user", message)
+
+    decision = decide(message, user_id)
 
     if decision["action"] == "none":
-        return decision["response"]
+        response = decision["response"]
+        add_message(user_id, "assistant", response)
+        return response
 
     from app.telegram.executor import execute
 
@@ -106,12 +124,15 @@ def handle_message(message):
 
     if decision["action"] == "list_supports":
         if not result:
-            return "You have no supports."
+            response = "You have no supports."
+        else:
+            lines = ["📚 Your supports:"]
+            for support in result:
+                lines.append(f"• {support['name']}")
+            response = "\n".join(lines)
+    else:
+        response = decision["response"]
 
-        lines = ["📚 Your supports:"]
-        for support in result:
-            lines.append(f"• {support['name']}")
+    add_message(user_id, "assistant", response)
 
-        return "\n".join(lines)
-
-    return decision["response"]
+    return response

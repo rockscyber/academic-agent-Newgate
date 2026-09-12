@@ -1,7 +1,7 @@
 from app.notion.database import create_page
 
 
-def create_support(name, received=None, seen=False):
+def create_support(name, subject_id=None, received=None, seen=False):
     properties = {
         "Name": {
             "title": [
@@ -16,6 +16,15 @@ def create_support(name, received=None, seen=False):
             "checkbox": seen
         }
     }
+
+    if subject_id:
+        properties["Subject"] = {
+            "relation": [
+                {
+                    "id": subject_id
+                }
+            ]
+        }
 
     if received:
         properties["Received"] = {

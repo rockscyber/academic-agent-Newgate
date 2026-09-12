@@ -17,24 +17,30 @@ EXAM_CATEGORIES = {
 }
 
 
-def route_email(email, category):
+def route_email(email, category, info=None):
     received = email.get("date")
 
     if category in SUPPORT_CATEGORIES:
         return create_support(
             name=email["subject"],
+            subject_id=info.get("subject_id") if info else None,
             received=received
         )
 
     if category in TD_CATEGORIES:
         return create_td(
             name=email["subject"],
-            received=received
+            subject_id=info.get("subject_id") if info else None,
+            received=received,
+            deadline=info.get("deadline") if info else None,
         )
 
     if category in EXAM_CATEGORIES:
         return create_exam(
-            name=email["subject"]
+            name=email["subject"],
+            subject_id=info.get("subject_id") if info else None,
+            date=info.get("exam_date") if info else None,
+            exam_type=info.get("type") if info else None
         )
 
     return None

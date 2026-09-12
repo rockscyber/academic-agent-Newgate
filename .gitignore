@@ -8,3 +8,4 @@ data/attachments/
 
 data/emails.json
 data/processed_emails.json
+data/processed_emails.backup.json

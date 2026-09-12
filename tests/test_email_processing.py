@@ -1,0 +1,152 @@
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+
+if "notion_client" not in sys.modules:
+    notion_client = types.ModuleType("notion_client")
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+    notion_client.Client = Client
+    sys.modules["notion_client"] = notion_client
+
+if "playwright.sync_api" not in sys.modules:
+    playwright = types.ModuleType("playwright")
+    sync_api = types.ModuleType("playwright.sync_api")
+    sync_api.sync_playwright = None
+    playwright.sync_api = sync_api
+    sys.modules["playwright"] = playwright
+    sys.modules["playwright.sync_api"] = sync_api
+
+from app.ai import classifier
+from app.processors import email_processor, router
+
+
+def subject_page(page_id, name):
+    return {
+        "id": page_id,
+        "properties": {
+            "Name": {
+                "type": "title",
+                "title": [{"plain_text": name}],
+            }
+        },
+    }
+
+
+class EmailProcessingTests(unittest.TestCase):
+    def test_attachment_names_are_sent_to_both_ai_prompts(self):
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"response": '{"category": "TD"}'}
+
+        with patch.object(classifier.requests, "post", return_value=response) as post:
+            classifier.classify_email("TD", "", ["Ex5 TD3 Solution.pdf"])
+
+        self.assertIn("Ex5 TD3 Solution.pdf", post.call_args.kwargs["json"]["prompt"])
+
+        response.json.return_value = {
+            "response": '{"subject": null, "deadline": null, "exam_date": null, "type": null}'
+        }
+        with patch.object(classifier.requests, "post", return_value=response) as post:
+            classifier.extract_email_info("TD", "", "TD", ["Ex5 TD3 Solution.pdf"])
+
+        self.assertIn("Ex5 TD3 Solution.pdf", post.call_args.kwargs["json"]["prompt"])
+
+    def test_subject_resolution_uses_safe_evidence(self):
+        subjects = [
+            subject_page("os-id", "OS"),
+            subject_page("conception-id", "Conception des systemes d information"),
+            subject_page("english-id", "English 3"),
+        ]
+
+        with patch("app.telegram.tools.list_database", return_value=subjects):
+            self.assertEqual(
+                email_processor.resolve_subject_id(
+                    None,
+                    "Vous avez un exam de conception le 31/10/2026",
+                ),
+                "conception-id",
+            )
+            self.assertIsNone(
+                email_processor.resolve_subject_id(
+                    "OS",
+                    "Support de cours Elementary English 2",
+                )
+            )
+            self.assertIsNone(
+                email_processor.resolve_subject_id(
+                    "English 3",
+                    "Support de Cours Elementary English 2.docx",
+                )
+            )
+
+    def test_extracted_dates_are_validated_and_td_deadline_is_routed(self):
+        info = email_processor.validate_extracted_dates(
+            {
+                "deadline": "31/10/2026",
+                "exam_date": "31/11/2026",
+            }
+        )
+
+        self.assertEqual(info["deadline"], "2026-10-31")
+        self.assertIsNone(info["exam_date"])
+
+        with patch.object(router, "create_td", return_value={"id": "td"}) as create_td:
+            router.route_email(
+                {"subject": "TD", "date": "2026-10-01"},
+                "TD",
+                {"subject_id": "subject", "deadline": "2026-10-31"},
+            )
+
+        self.assertEqual(create_td.call_args.kwargs["deadline"], "2026-10-31")
+
+    def test_exam_attachments_are_not_file_routed(self):
+        self.assertIn("Support de cours", email_processor.FILE_ATTACHMENT_CATEGORIES)
+        self.assertIn("TD", email_processor.FILE_ATTACHMENT_CATEGORIES)
+        self.assertNotIn("Examen / contrôle", email_processor.FILE_ATTACHMENT_CATEGORIES)
+
+    def test_pending_checkpoint_prevents_duplicate_page_creation_after_failure(self):
+        email = {
+            "conversation_id": "conversation-1",
+            "sender": "sender",
+            "subject": "Support de cours",
+            "date": "Thu 9/10/2026 21:01",
+            "body": "",
+            "attachments": ["support.pdf"],
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            processed_file = Path(temp_dir) / "processed.json"
+            reader = MagicMock()
+            reader.get_emails.return_value = [email]
+            reader.download_email_attachments.side_effect = [RuntimeError("download failed"), []]
+
+            with patch.object(email_processor, "PROCESSED_FILE", processed_file), \
+                 patch.object(email_processor, "OutlookReader", return_value=reader), \
+                 patch.object(email_processor, "classify_email", return_value="Support de cours"), \
+                 patch.object(email_processor, "extract_email_info", return_value={
+                     "subject": None,
+                     "deadline": None,
+                     "exam_date": None,
+                     "type": "Course",
+                 }), \
+                 patch.object(email_processor, "resolve_subject_id", return_value=None), \
+                 patch.object(email_processor, "create_email", return_value={"id": "email-id"}) as create_email, \
+                 patch.object(email_processor, "route_email", return_value={"id": "support-id"}) as route_email, \
+                 patch.object(email_processor, "mark_processed"):
+                email_processor.process_emails()
+                email_processor.process_emails()
+
+        create_email.assert_called_once()
+        route_email.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

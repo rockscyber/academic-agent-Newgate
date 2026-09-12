@@ -1,7 +1,7 @@
 from app.notion.database import create_page
 
 
-def create_exam(name, date=None, exam_type=None, notes=None):
+def create_exam(name, subject_id=None, date=None, exam_type=None, notes=None):
     properties = {
         "Name": {
             "title": [
@@ -13,6 +13,15 @@ def create_exam(name, date=None, exam_type=None, notes=None):
             ]
         }
     }
+
+    if subject_id:
+        properties["Subject"] = {
+            "relation": [
+                {
+                    "id": subject_id
+                }
+            ]
+        }
 
     if date:
         properties["Date"] = {

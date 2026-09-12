@@ -11,11 +11,17 @@ from telegram.ext import (
 
 from app.telegram.agent import handle_message
 
-
 load_dotenv()
 
-TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+# Validate TELEGRAM_ALLOWED_USER_ID at import time
+allowed_user_id = os.getenv("TELEGRAM_ALLOWED_USER_ID")
+if not allowed_user_id:
+    raise RuntimeError("Environment variable TELEGRAM_ALLOWED_USER_ID is required for Telegram bot operation.")
+# Ensure it is a numeric string
+if not allowed_user_id.isdigit():
+    raise RuntimeError("Environment variable TELEGRAM_ALLOWED_USER_ID must be numeric.")
 
+TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
 async def handle_telegram_message(
     update: Update,
@@ -23,6 +29,11 @@ async def handle_telegram_message(
 ):
     message = update.message.text or ""
     user_id = str(update.effective_user.id)
+
+    # Authorization check
+    if user_id != allowed_user_id:
+        await update.message.reply_text("Unauthorized.")
+        return
 
     try:
         response = handle_message(message, user_id)

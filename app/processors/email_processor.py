@@ -332,6 +332,13 @@ def process_emails():
                         "has no File property."
                     )
 
+            if not reader.mark_email_as_read(email["conversation_id"]):
+                print(
+                    "Outlook read-state not verified for "
+                    f"'{email['subject']}'; leaving for retry"
+                )
+                continue
+
             mark_processed(notion_page["id"])
 
             processed["completed"].add(fingerprint)
@@ -349,3 +356,4 @@ def process_emails():
 
 if __name__ == "__main__":
     process_emails()
+

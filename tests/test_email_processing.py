@@ -147,6 +147,62 @@ class EmailProcessingTests(unittest.TestCase):
         create_email.assert_called_once()
         route_email.assert_called_once()
 
+    def test_email_not_finalized_when_mark_as_read_fails(self):
+        email = {
+            "conversation_id": "conversation-1",
+            "sender": "sender",
+            "subject": "Support de cours",
+            "date": "Thu 9/10/2026 21:01",
+            "body": "",
+            "attachments": ["support.pdf"],
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            processed_file = Path(temp_dir) / "processed.json"
+            reader = MagicMock()
+            reader.get_emails.return_value = [email]
+            reader.download_email_attachments.return_value = []
+            reader.mark_email_as_read.side_effect = [False, True]
+
+            with patch.object(email_processor, "PROCESSED_FILE", processed_file), \
+                 patch.object(email_processor, "OutlookReader", return_value=reader), \
+                 patch.object(email_processor, "classify_email", return_value="Support de cours"), \
+                 patch.object(email_processor, "extract_email_info", return_value={
+                     "subject": None,
+                     "deadline": None,
+                     "exam_date": None,
+                     "type": "Course",
+                 }), \
+                 patch.object(email_processor, "resolve_subject_id", return_value=None), \
+                 patch.object(email_processor, "create_email", return_value={"id": "email-id"}) as create_email, \
+                 patch.object(email_processor, "route_email", return_value={"id": "support-id"}) as route_email, \
+                 patch.object(email_processor, "mark_processed") as mark_processed, \
+                 patch.object(email_processor, "upload_file"):
+                # First cycle: mark-as-read fails -> email must not be finalized.
+                email_processor.process_emails()
+
+                saved = __import__("json").loads(
+                    processed_file.read_text(encoding="utf-8")
+                )
+                self.assertNotIn(email_processor.email_fingerprint(email), saved["completed"])
+                self.assertIn(email_processor.email_fingerprint(email), saved["pending"])
+                mark_processed.assert_not_called()
+                create_email.assert_called_once()
+                route_email.assert_called_once()
+
+                # Second cycle: mark-as-read succeeds -> finalized,
+                # and no duplicate Notion records are created.
+                email_processor.process_emails()
+
+                saved = __import__("json").loads(
+                    processed_file.read_text(encoding="utf-8")
+                )
+                self.assertIn(email_processor.email_fingerprint(email), saved["completed"])
+                self.assertNotIn(email_processor.email_fingerprint(email), saved["pending"])
+                create_email.assert_called_once()
+                route_email.assert_called_once()
+                mark_processed.assert_called_once_with("email-id")
+
 
 if __name__ == "__main__":
     unittest.main()

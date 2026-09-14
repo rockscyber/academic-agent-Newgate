@@ -140,12 +140,20 @@ class EmailProcessingTests(unittest.TestCase):
                  patch.object(email_processor, "resolve_subject_id", return_value=None), \
                  patch.object(email_processor, "create_email", return_value={"id": "email-id"}) as create_email, \
                  patch.object(email_processor, "route_email", return_value={"id": "support-id"}) as route_email, \
-                 patch.object(email_processor, "mark_processed"):
+                 patch.object(email_processor, "mark_processed"), \
+                 patch.object(email_processor, "send_new_email_notification") as notify:
                 email_processor.process_emails()
                 email_processor.process_emails()
 
         create_email.assert_called_once()
         route_email.assert_called_once()
+        # The first cycle failed (download error) so nothing was notified;
+        # the second cycle finalized the email and notified exactly once.
+        notify.assert_called_once_with(
+            "Support de cours",
+            "Support de cours",
+            ["support.pdf"],
+        )
 
     def test_email_not_finalized_when_mark_as_read_fails(self):
         email = {
@@ -177,7 +185,8 @@ class EmailProcessingTests(unittest.TestCase):
                  patch.object(email_processor, "create_email", return_value={"id": "email-id"}) as create_email, \
                  patch.object(email_processor, "route_email", return_value={"id": "support-id"}) as route_email, \
                  patch.object(email_processor, "mark_processed") as mark_processed, \
-                 patch.object(email_processor, "upload_file"):
+                 patch.object(email_processor, "upload_file"), \
+                 patch.object(email_processor, "send_new_email_notification", side_effect=[False, True]) as notify:
                 # First cycle: mark-as-read fails -> email must not be finalized.
                 email_processor.process_emails()
 
@@ -189,6 +198,7 @@ class EmailProcessingTests(unittest.TestCase):
                 mark_processed.assert_not_called()
                 create_email.assert_called_once()
                 route_email.assert_called_once()
+                notify.assert_not_called()
 
                 # Second cycle: mark-as-read succeeds -> finalized,
                 # and no duplicate Notion records are created.
@@ -202,6 +212,119 @@ class EmailProcessingTests(unittest.TestCase):
                 create_email.assert_called_once()
                 route_email.assert_called_once()
                 mark_processed.assert_called_once_with("email-id")
+                notify.assert_called_once_with(
+                    "Support de cours",
+                    "Support de cours",
+                    ["support.pdf"],
+                )
+
+    def test_notification_sent_once_after_successful_retry(self):
+        email = {
+            "conversation_id": "conversation-1",
+            "sender": "sender",
+            "subject": "Analyse 3",
+            "date": "Thu 9/10/2026 21:01",
+            "body": "",
+            "attachments": ["td1.pdf", "td2.pdf"],
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            processed_file = Path(temp_dir) / "processed.json"
+            reader = MagicMock()
+            reader.get_emails.return_value = [email]
+            reader.download_email_attachments.return_value = []
+            reader.mark_email_as_read.return_value = True
+
+            with patch.object(email_processor, "PROCESSED_FILE", processed_file), \
+                 patch.object(email_processor, "OutlookReader", return_value=reader), \
+                 patch.object(email_processor, "classify_email", return_value="TD"), \
+                 patch.object(email_processor, "extract_email_info", return_value={
+                     "subject": None,
+                     "deadline": None,
+                     "exam_date": None,
+                     "type": "TD",
+                 }), \
+                 patch.object(email_processor, "resolve_subject_id", return_value=None), \
+                 patch.object(email_processor, "create_email", return_value={"id": "email-id"}) as create_email, \
+                 patch.object(email_processor, "route_email", side_effect=[
+                     RuntimeError("routing failed"),
+                     {"id": "td-id"},
+                 ]), \
+                 patch.object(email_processor, "mark_processed") as mark_processed, \
+                 patch.object(email_processor, "upload_file"), \
+                 patch.object(email_processor, "send_new_email_notification") as notify:
+                # First cycle: routing fails -> not finalized, no notification.
+                email_processor.process_emails()
+
+                saved = __import__("json").loads(
+                    processed_file.read_text(encoding="utf-8")
+                )
+                self.assertNotIn(
+                    email_processor.email_fingerprint(email),
+                    saved["completed"],
+                )
+                notify.assert_not_called()
+
+                # Second cycle: routing succeeds -> exactly one notification.
+                email_processor.process_emails()
+
+        notify.assert_called_once_with("TD", "Analyse 3", ["td1.pdf", "td2.pdf"])
+        mark_processed.assert_called_once_with("email-id")
+        create_email.assert_called_once()
+
+    def test_telegram_failure_keeps_email_finalized_without_reprocessing(self):
+        email = {
+            "conversation_id": "conversation-1",
+            "sender": "sender",
+            "subject": "Analyse 3",
+            "date": "Thu 9/10/2026 21:01",
+            "body": "",
+            "attachments": [],
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            processed_file = Path(temp_dir) / "processed.json"
+            reader = MagicMock()
+            reader.get_emails.return_value = [email]
+            reader.download_email_attachments.return_value = []
+            reader.mark_email_as_read.return_value = True
+
+            with patch.object(email_processor, "PROCESSED_FILE", processed_file), \
+                 patch.object(email_processor, "OutlookReader", return_value=reader), \
+                 patch.object(email_processor, "classify_email", return_value="TD"), \
+                 patch.object(email_processor, "extract_email_info", return_value={
+                     "subject": None,
+                     "deadline": None,
+                     "exam_date": None,
+                     "type": "TD",
+                 }), \
+                 patch.object(email_processor, "resolve_subject_id", return_value=None), \
+                 patch.object(email_processor, "create_email", return_value={"id": "email-id"}) as create_email, \
+                 patch.object(email_processor, "route_email", return_value={"id": "td-id"}), \
+                 patch.object(email_processor, "mark_processed") as mark_processed, \
+                 patch.object(email_processor, "upload_file"), \
+                 patch.object(email_processor, "send_new_email_notification", return_value=False) as notify:
+                email_processor.process_emails()
+
+                fingerprint = email_processor.email_fingerprint(email)
+                saved = __import__("json").loads(
+                    processed_file.read_text(encoding="utf-8")
+                )
+                self.assertIn(fingerprint, saved["completed"])
+                self.assertNotIn(fingerprint, saved["pending"])
+                mark_processed.assert_called_once_with("email-id")
+                notify.assert_called_once()
+
+                # The notification failed, but the email stays finalized:
+                # the retry cycle skips it and does not notify again.
+                email_processor.process_emails()
+
+                saved = __import__("json").loads(
+                    processed_file.read_text(encoding="utf-8")
+                )
+                self.assertIn(fingerprint, saved["completed"])
+                notify.assert_called_once()
+                create_email.assert_called_once()
 
 
 if __name__ == "__main__":

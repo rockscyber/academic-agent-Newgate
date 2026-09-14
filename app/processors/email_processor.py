@@ -10,6 +10,7 @@ from app.notion.emails import create_email, mark_processed
 from app.notion.files import upload_file
 from app.ai.classifier import classify_email, extract_email_info
 from app.processors.router import route_email
+from app.telegram.notify import send_new_email_notification
 
 
 PROCESSED_FILE = Path("data/processed_emails.json")
@@ -345,6 +346,14 @@ def process_emails():
             processed["pending"].pop(fingerprint, None)
             save_processed(processed)
             new_count += 1
+
+            # Telegram notification side effect: the email is finalized above,
+            # so a notification failure never reopens or fails processing.
+            send_new_email_notification(
+                category,
+                email["subject"],
+                email.get("attachments"),
+            )
 
         except Exception as error:
             print(f"ERROR processing '{email['subject']}': {error}")

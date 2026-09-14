@@ -1,9 +1,21 @@
+import os
 import subprocess
 import sys
 import time
 from datetime import datetime
 
 EMAIL_INTERVAL = 10 * 60
+
+# When the launcher runs windowless (pythonw.exe), Python leaves
+# sys.stdout/sys.stderr as None and every print() would crash. Point them
+# at the null device so output can never raise or block without a console.
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+# Child processes must never create a visible console window on Windows.
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def elapsed(start):
@@ -17,7 +29,9 @@ def run_email_processor():
     print(f"\n[{datetime.now():%H:%M:%S}] Checking Outlook...")
 
     result = subprocess.run(
-        [sys.executable, "-m", "app.processors.email_processor"]
+        [sys.executable, "-m", "app.processors.email_processor"],
+        stdin=subprocess.DEVNULL,
+        creationflags=CREATE_NO_WINDOW,
     )
 
     if result.returncode == 0:
@@ -41,7 +55,9 @@ def main():
     print("=" * 55)
 
     telegram = subprocess.Popen(
-        [sys.executable, "-m", "app.telegram.bot"]
+        [sys.executable, "-m", "app.telegram.bot"],
+        stdin=subprocess.DEVNULL,
+        creationflags=CREATE_NO_WINDOW,
     )
 
     print(f"[{datetime.now():%H:%M:%S}] Telegram bot started.")

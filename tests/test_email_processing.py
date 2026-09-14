@@ -198,6 +198,7 @@ class EmailProcessingTests(unittest.TestCase):
                 mark_processed.assert_not_called()
                 create_email.assert_called_once()
                 route_email.assert_called_once()
+                reader.download_email_attachments.assert_not_called()
                 notify.assert_not_called()
 
                 # Second cycle: mark-as-read succeeds -> finalized,
@@ -325,6 +326,162 @@ class EmailProcessingTests(unittest.TestCase):
                 self.assertIn(fingerprint, saved["completed"])
                 notify.assert_called_once()
                 create_email.assert_called_once()
+
+    def test_retry_does_not_reroute_or_reupload_and_finalizes_once(self):
+        email = {
+            "conversation_id": "conversation-1",
+            "sender": "sender",
+            "subject": "Support de cours",
+            "date": "Thu 9/10/2026 21:01",
+            "body": "",
+            "attachments": ["support.pdf"],
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            processed_file = Path(temp_dir) / "processed.json"
+            reader = MagicMock()
+            reader.get_emails.return_value = [email]
+            reader.download_email_attachments.return_value = [
+                "data/attachments/support.pdf"
+            ]
+            reader.mark_email_as_read.side_effect = [False, True, True]
+
+            with patch.object(email_processor, "PROCESSED_FILE", processed_file), \
+                 patch.object(email_processor, "OutlookReader", return_value=reader), \
+                 patch.object(email_processor, "classify_email", return_value="Support de cours"), \
+                 patch.object(email_processor, "extract_email_info", return_value={
+                     "subject": None,
+                     "deadline": None,
+                     "exam_date": None,
+                     "type": "Course",
+                 }), \
+                 patch.object(email_processor, "resolve_subject_id", return_value=None), \
+                 patch.object(email_processor, "create_email", return_value={"id": "email-id"}) as create_email, \
+                 patch.object(email_processor, "route_email", return_value={"id": "support-id"}) as route_email, \
+                 patch.object(email_processor, "upload_file", return_value={"id": "upload-id"}) as upload_file, \
+                 patch.object(email_processor, "attach_files_to_page") as attach_files, \
+                 patch.object(email_processor, "mark_processed") as mark_processed, \
+                 patch.object(email_processor, "send_new_email_notification") as notify:
+                fingerprint = email_processor.email_fingerprint(email)
+
+                # Cycle 1: routing succeeds, but read-state verification
+                # fails. No attachments may be touched and nothing finalized.
+                email_processor.process_emails()
+
+                saved = __import__("json").loads(
+                    processed_file.read_text(encoding="utf-8")
+                )
+                self.assertIn(fingerprint, saved["pending"])
+                self.assertTrue(saved["pending"][fingerprint]["route_complete"])
+                self.assertFalse(
+                    saved["pending"][fingerprint].get("attachments_complete", False)
+                )
+                self.assertNotIn(fingerprint, saved["completed"])
+                self.assertEqual(route_email.call_count, 1)
+                self.assertEqual(reader.mark_email_as_read.call_count, 1)
+                reader.download_email_attachments.assert_not_called()
+                upload_file.assert_not_called()
+                attach_files.assert_not_called()
+                mark_processed.assert_not_called()
+                notify.assert_not_called()
+
+                # Cycle 2: read state verified -> exactly one upload pass,
+                # one finalization, one notification.
+                email_processor.process_emails()
+
+                saved = __import__("json").loads(
+                    processed_file.read_text(encoding="utf-8")
+                )
+                self.assertIn(fingerprint, saved["completed"])
+                self.assertNotIn(fingerprint, saved["pending"])
+                self.assertEqual(route_email.call_count, 1)
+                self.assertEqual(create_email.call_count, 1)
+                self.assertEqual(reader.mark_email_as_read.call_count, 2)
+                self.assertEqual(reader.download_email_attachments.call_count, 1)
+                upload_file.assert_called_once_with(
+                    "data/attachments/support.pdf"
+                )
+                attach_files.assert_called_once_with(
+                    "support-id", ["upload-id"]
+                )
+                mark_processed.assert_called_once_with("email-id")
+                notify.assert_called_once_with(
+                    "Support de cours",
+                    "Support de cours",
+                    ["support.pdf"],
+                )
+
+                # Cycle 3: finalized email is skipped entirely.
+                email_processor.process_emails()
+
+                self.assertEqual(route_email.call_count, 1)
+                self.assertEqual(create_email.call_count, 1)
+                self.assertEqual(reader.mark_email_as_read.call_count, 2)
+                self.assertEqual(reader.download_email_attachments.call_count, 1)
+                upload_file.assert_called_once()
+                attach_files.assert_called_once()
+                mark_processed.assert_called_once()
+                notify.assert_called_once()
+
+    def test_routed_log_printed_only_when_routing_runs(self):
+        email = {
+            "conversation_id": "conversation-1",
+            "sender": "sender",
+            "subject": "Support de cours",
+            "date": "Thu 9/10/2026 21:01",
+            "body": "",
+            "attachments": [],
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            processed_file = Path(temp_dir) / "processed.json"
+            reader = MagicMock()
+            reader.get_emails.return_value = [email]
+            reader.mark_email_as_read.side_effect = [False, True]
+
+            with patch.object(email_processor, "PROCESSED_FILE", processed_file), \
+                 patch.object(email_processor, "OutlookReader", return_value=reader), \
+                 patch.object(email_processor, "classify_email", return_value="Support de cours"), \
+                 patch.object(email_processor, "extract_email_info", return_value={
+                     "subject": None,
+                     "deadline": None,
+                     "exam_date": None,
+                     "type": "Course",
+                 }), \
+                 patch.object(email_processor, "resolve_subject_id", return_value=None), \
+                 patch.object(email_processor, "create_email", return_value={"id": "email-id"}), \
+                 patch.object(email_processor, "route_email", return_value={"id": "support-id"}), \
+                 patch.object(email_processor, "mark_processed"), \
+                 patch.object(email_processor, "send_new_email_notification"), \
+                 patch("builtins.print") as print_mock:
+                # Cycle 1: routing runs -> exactly one "Routed to:" log.
+                email_processor.process_emails()
+
+                routed_calls = [
+                    call
+                    for call in print_mock.call_args_list
+                    if call.args and call.args[0] == "Routed to: Support de cours"
+                ]
+                self.assertEqual(len(routed_calls), 1)
+
+                # Cycle 2 (retry): routing skipped -> no new "Routed to:" log.
+                email_processor.process_emails()
+
+                routed_calls = [
+                    call
+                    for call in print_mock.call_args_list
+                    if call.args and call.args[0] == "Routed to: Support de cours"
+                ]
+                self.assertEqual(len(routed_calls), 1)
+
+    def test_processed_state_file_is_anchored_to_project_root(self):
+        project_root = Path(email_processor.__file__).resolve().parents[2]
+
+        self.assertEqual(
+            email_processor.PROCESSED_FILE,
+            project_root / "data" / "processed_emails.json",
+        )
+        self.assertTrue(email_processor.PROCESSED_FILE.is_absolute())
 
 
 if __name__ == "__main__":

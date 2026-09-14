@@ -13,7 +13,11 @@ from app.processors.router import route_email
 from app.telegram.notify import send_new_email_notification
 
 
-PROCESSED_FILE = Path("data/processed_emails.json")
+# Anchored to the project root so every processor run (including
+# background or scheduled launches with a different working directory)
+# reads and writes the same processed-state file.
+BASE_DIR = Path(__file__).resolve().parents[2]
+PROCESSED_FILE = BASE_DIR / "data" / "processed_emails.json"
 FILE_ATTACHMENT_CATEGORIES = {"Support de cours", "TD", "TP"}
 DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y")
 SUBJECT_STOP_WORDS = {
@@ -275,6 +279,7 @@ def process_emails():
                     "email_page_id": notion_page["id"],
                     "routed_page_id": None,
                     "route_complete": False,
+                    "attachments_complete": False,
                 }
                 processed["pending"][fingerprint] = checkpoint
                 save_processed(processed)
@@ -299,9 +304,20 @@ def process_emails():
                 checkpoint["route_complete"] = True
                 save_processed(processed)
 
-            if routed_page:
-                print(f"Routed to: {category}")
+                if routed_page:
+                    print(f"Routed to: {category}")
 
+            if not reader.mark_email_as_read(email["conversation_id"]):
+                print(
+                    "Outlook read-state not verified for "
+                    f"'{email['subject']}'; leaving for retry"
+                )
+                continue
+
+            # Attachments are handled only after the read state is verified
+            # and at most once per email; the checkpoint prevents duplicate
+            # downloads and uploads on any retry cycle.
+            if routed_page and not checkpoint.get("attachments_complete"):
                 if category in FILE_ATTACHMENT_CATEGORIES:
                     downloaded = []
 
@@ -333,12 +349,8 @@ def process_emails():
                         "has no File property."
                     )
 
-            if not reader.mark_email_as_read(email["conversation_id"]):
-                print(
-                    "Outlook read-state not verified for "
-                    f"'{email['subject']}'; leaving for retry"
-                )
-                continue
+                checkpoint["attachments_complete"] = True
+                save_processed(processed)
 
             mark_processed(notion_page["id"])
 

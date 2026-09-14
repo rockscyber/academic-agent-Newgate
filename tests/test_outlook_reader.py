@@ -1,7 +1,8 @@
+import os
 import unittest
 from unittest.mock import patch, MagicMock
 
-from app.outlook.reader import OutlookReader
+from app.outlook.reader import OutlookReader, outlook_headless
 
 
 class OutlookReadStateFake:
@@ -203,6 +204,53 @@ class TestOutlookReader(unittest.TestCase):
     def test_mark_email_as_read_playwright_exception(self, mock_sync):
         result = self.reader.mark_email_as_read("conv1")
         self.assertFalse(result)
+
+class OutlookHeadlessConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.reader = OutlookReader(profile_path="/tmp/test_profile")
+
+    @staticmethod
+    def _env_without_outlook_headless():
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key != "OUTLOOK_HEADLESS"
+        }
+        return patch.dict(os.environ, env, clear=True)
+
+    def test_headless_is_the_default(self):
+        with self._env_without_outlook_headless():
+            self.assertTrue(outlook_headless())
+
+    def test_unrecognized_values_stay_headless(self):
+        for value in ("true", "1", "yes", "", "unexpected"):
+            with patch.dict(os.environ, {"OUTLOOK_HEADLESS": value}):
+                self.assertTrue(outlook_headless(), value)
+
+    def test_disabled_value_enables_headed_mode(self):
+        for value in ("false", "0", "no", "FALSE", "False"):
+            with patch.dict(os.environ, {"OUTLOOK_HEADLESS": value}):
+                self.assertFalse(outlook_headless(), value)
+
+    def test_launch_uses_the_configured_headless_mode(self):
+        mock_sync = patch("app.outlook.reader.sync_playwright").start()
+        self.addCleanup(patch.stopall)
+        launch = (
+            mock_sync.return_value.__enter__.return_value.chromium
+            .launch_persistent_context
+        )
+        launch.return_value = MagicMock()
+        launch.return_value.pages = []
+
+        with patch.dict(os.environ, {"OUTLOOK_HEADLESS": "false"}):
+            self.reader.mark_email_as_read("conv1")
+        launch.assert_called_once_with("/tmp/test_profile", headless=False)
+
+        launch.reset_mock()
+        with self._env_without_outlook_headless():
+            self.reader.mark_email_as_read("conv1")
+        launch.assert_called_once_with("/tmp/test_profile", headless=True)
+
 
 if __name__ == "__main__":
     unittest.main()

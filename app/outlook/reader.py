@@ -1,5 +1,23 @@
-from app.outlook.attachment_reader import AttachmentReader
+import os
+
+from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
+
+from app.outlook.attachment_reader import AttachmentReader
+
+load_dotenv()
+
+
+def outlook_headless():
+    """Return whether the Outlook browser should run headless.
+
+    Normal Newgate execution is headless. Set OUTLOOK_HEADLESS=false
+    (or 0/no) in .env to open a visible browser window for debugging
+    or login recovery. Both modes reuse the persistent
+    data/browser_profile session; no Outlook logic changes.
+    """
+    value = os.getenv("OUTLOOK_HEADLESS", "true").strip().lower()
+    return value not in ("false", "0", "no")
 
 
 class OutlookReader:
@@ -12,7 +30,7 @@ class OutlookReader:
         """Download attachments from the email identified by conversation_id."""
         with sync_playwright() as p:
             context = p.chromium.launch_persistent_context(
-                self.profile_path, headless=False
+                self.profile_path, headless=outlook_headless()
             )
             page = context.pages[0] if context.pages else context.new_page()
             page.goto("https://outlook.office.com/mail/")
@@ -48,7 +66,7 @@ class OutlookReader:
         try:
             with sync_playwright() as p:
                 context = p.chromium.launch_persistent_context(
-                    self.profile_path, headless=False
+                    self.profile_path, headless=outlook_headless()
                 )
                 try:
                     page = context.pages[0] if context.pages else context.new_page()
@@ -126,7 +144,7 @@ class OutlookReader:
         """Retrieve a list of emails with metadata."""
         with sync_playwright() as p:
             context = p.chromium.launch_persistent_context(
-                self.profile_path, headless=False
+                self.profile_path, headless=outlook_headless()
             )
             page = context.pages[0] if context.pages else context.new_page()
             page.goto("https://outlook.office.com/mail/")
